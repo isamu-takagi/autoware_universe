@@ -20,7 +20,7 @@ class OperationModePlugin(MockPlugin):
 
     def on_init(self, ctx):
         self._state = ctx.default_message(STATE)
-        self._state.mode = OperationModeState.UNKNOWN
+        self._state.mode = OperationModeState.STOP
         self._state.is_autoware_control_enabled = True
         self._state.is_in_transition = False
         self._state.is_stop_mode_available = True

@@ -1,0 +1,74 @@
+# Default declarative behavior of the system mock.
+# The operation mode state and its services are handled by OperationModePlugin.
+
+publishers:
+  /system/operation_mode/availability:
+    rate: 10.0
+    message:
+      stop: true
+      autonomous: true
+      local: false
+      remote: false
+      emergency_stop: true
+      comfortable_stop: true
+      pull_over: false
+
+  /system/fail_safe/mrm_state:
+    rate: 10.0
+    message:
+      state: 1 # NORMAL
+      behavior: 1 # NONE
+
+  /system/driving_mode/info:
+    rate: 1.0
+    message:
+      items:
+        - { mode: 1002, name: autonomous }
+        - { mode: 2001, name: emergency_stop }
+        - { mode: 2002, name: comfortable_stop }
+
+  /system/component_state_monitor/component/launch/sensing: &launched
+    rate: 10.0
+    message: { available: true }
+  /system/component_state_monitor/component/launch/perception: *launched
+  /system/component_state_monitor/component/launch/map: *launched
+  /system/component_state_monitor/component/launch/localization: *launched
+  /system/component_state_monitor/component/launch/planning: *launched
+  /system/component_state_monitor/component/launch/control: *launched
+  /system/component_state_monitor/component/launch/vehicle: *launched
+  /system/component_state_monitor/component/launch/system: *launched
+
+calls:
+  # Gates at startup. The control command gate starts with the builtin emergency source.
+  - client: /control/trajectory_gate/source/change
+    when: init
+    request: { source: 101 } # main
+  - client: /control/control_command_gate/source/change
+    when: init
+    request: { source: 11 } # stop
+
+  # Command source for each operation mode.
+  - client: /control/control_command_gate/source/change
+    when: { service: /system/operation_mode/change_operation_mode, request: { mode: 1 } } # STOP
+    request: { source: 11 } # stop
+  - client: /control/control_command_gate/source/change
+    when: { service: /system/operation_mode/change_operation_mode, request: { mode: 2 } } # AUTONOMOUS
+    request: { source: 12 } # main
+  - client: /control/control_command_gate/source/change
+    when: { service: /system/operation_mode/change_operation_mode, request: { mode: 3 } } # LOCAL
+    request: { source: 13 } # local
+  - client: /control/control_command_gate/source/change
+    when: { service: /system/operation_mode/change_operation_mode, request: { mode: 4 } } # REMOTE
+    request: { source: 14 } # remote
+
+  # Control mode of the vehicle.
+  - client: /control/control_mode_request
+    when:
+      service: /system/operation_mode/change_autoware_control
+      request: { autoware_control: true }
+    request: { mode: 1 } # AUTONOMOUS
+  - client: /control/control_mode_request
+    when:
+      service: /system/operation_mode/change_autoware_control
+      request: { autoware_control: false }
+    request: { mode: 4 } # MANUAL

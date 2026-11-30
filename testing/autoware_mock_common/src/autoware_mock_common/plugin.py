@@ -32,12 +32,14 @@ class MockPlugin:
 
     Plugins declare the interfaces they own in advance so that conflicts can be detected at startup.
     Services are declared by the `@service` decorator.
-    Publishers and diagnostics are declared by the `publishes` and `diagnostics` class attributes.
+    Publishers, diagnostics, and service clients are declared by the `publishes`, `diagnostics`,
+    and `clients` class attributes.
     Callbacks can be normal functions or coroutines.
     """
 
     publishes: List[str] = []
     diagnostics: List[str] = []
+    clients: List[str] = []
 
     @property
     def plugin_name(self) -> str:
@@ -54,6 +56,14 @@ class MockPlugin:
         for method in self._marked("_mock_subscription"):
             result.setdefault(method._mock_subscription, []).append(method)
         return result
+
+    def get_service_observers(self) -> Dict[str, List[Callable]]:
+        """Return the callbacks called after a service responds: callback(ctx, req, res)."""
+        return {}
+
+    def get_clients(self) -> List[str]:
+        """Return the service clients used by the plugin."""
+        return list(self.clients)
 
     def get_publishes(self) -> List[str]:
         return list(self.publishes)

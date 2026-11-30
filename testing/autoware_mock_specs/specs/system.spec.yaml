@@ -22,3 +22,181 @@ interfaces:
     role: server
     type: autoware_system_msgs/srv/ChangeAutowareControl
     description: Enable or disable autoware control.
+
+  - name: /system/operation_mode/availability
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/OperationModeAvailability
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: volatile
+    description: Availability of each operation mode. The ADAPI rejects a mode change to an unavailable mode.
+
+  - name: /system/fail_safe/mrm_state
+    kind: topic
+    role: publisher
+    type: autoware_adapi_v1_msgs/msg/MrmState
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: volatile
+    description: Current MRM state and behavior.
+
+  - name: /system/driving_mode/info
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/DrivingModeInfo
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Mapping from the driving mode IDs to the mode names.
+
+  - name: /system/component_state_monitor/component/launch/sensing
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/ModeChangeAvailable
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Whether the sensing component has been launched. Used for the Autoware state.
+
+  - name: /system/component_state_monitor/component/launch/perception
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/ModeChangeAvailable
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Whether the perception component has been launched. Used for the Autoware state.
+
+  - name: /system/component_state_monitor/component/launch/map
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/ModeChangeAvailable
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Whether the map component has been launched. Used for the Autoware state.
+
+  - name: /system/component_state_monitor/component/launch/localization
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/ModeChangeAvailable
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Whether the localization component has been launched. Used for the Autoware state.
+
+  - name: /system/component_state_monitor/component/launch/planning
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/ModeChangeAvailable
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Whether the planning component has been launched. Used for the Autoware state.
+
+  - name: /system/component_state_monitor/component/launch/control
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/ModeChangeAvailable
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Whether the control component has been launched. Used for the Autoware state.
+
+  - name: /system/component_state_monitor/component/launch/vehicle
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/ModeChangeAvailable
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Whether the vehicle component has been launched. Used for the Autoware state.
+
+  - name: /system/component_state_monitor/component/launch/system
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/ModeChangeAvailable
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Whether the system component has been launched. Used for the Autoware state.
+
+  - name: /system/emergency/control_cmd
+    kind: topic
+    role: publisher
+    type: autoware_control_msgs/msg/Control
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: volatile
+    description: Control command of the emergency stop MRM. Input of the emergency_stop source of the control command gate.
+
+  - name: /planning/scenario_planning/max_velocity_candidates
+    kind: topic
+    role: publisher
+    type: autoware_internal_planning_msgs/msg/VelocityLimit
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Velocity limit requested by the comfortable stop MRM.
+
+  - name: /planning/scenario_planning/clear_velocity_limit
+    kind: topic
+    role: publisher
+    type: autoware_internal_planning_msgs/msg/VelocityLimitClearCommand
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Clear the velocity limit requested by the comfortable stop MRM.
+
+  - name: /diagnostics_graph/struct
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/DiagGraphStruct
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: transient_local
+    description: Structure of the diagnostic graph.
+
+  - name: /diagnostics_graph/status
+    kind: topic
+    role: publisher
+    type: tier4_system_msgs/msg/DiagGraphStatus
+    qos:
+      depth: 1
+      reliability: reliable
+      durability: volatile
+    description: Status of the diagnostic graph.
+
+  - name: /control/control_command_gate/source/change
+    kind: service
+    role: client
+    type: tier4_system_msgs/srv/ChangeCommandSource
+    description: "Select the source of the control command gate (11: stop, 12: main, 13: local, 14: remote, 21: emergency_stop)."
+
+  - name: /control/trajectory_gate/source/change
+    kind: service
+    role: client
+    type: tier4_system_msgs/srv/ChangeTrajectorySource
+    description: "Select the source of the trajectory gate (101: main)."
+
+  - name: /control/control_mode_request
+    kind: service
+    role: client
+    type: autoware_vehicle_msgs/srv/ControlModeCommand
+    description: Request the control mode of the vehicle.

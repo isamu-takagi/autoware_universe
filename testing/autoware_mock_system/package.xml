@@ -8,10 +8,16 @@
 
   <license>Apache License 2.0</license>
 
+  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>autoware_adapi_v1_msgs</exec_depend>
+  <exec_depend>autoware_control_msgs</exec_depend>
+  <exec_depend>autoware_internal_planning_msgs</exec_depend>
   <exec_depend>autoware_mock_common</exec_depend>
+  <exec_depend>autoware_mock_specs</exec_depend>
   <exec_depend>autoware_system_msgs</exec_depend>
+  <exec_depend>autoware_vehicle_msgs</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>tier4_system_msgs</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_pep257</test_depend>

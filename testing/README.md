@@ -216,10 +216,11 @@ Whether definitions conflict depends on the interface type.
 | Publisher   | Yes. Only one definition can publish (to avoid inconsistent states). |
 | Diagnostics | Yes. Only one definition can set the level.                          |
 | Subscriber  | No. Multiple definitions can receive the same topic.                 |
+| Client      | No. Multiple definitions can call the same service.                  |
 
 To detect conflicts at startup, each definition declares the interfaces it owns in advance
-(e.g. `@service` decorators, a `publishes` list in plugins).
-Publishing to a topic not owned by the definition is an error.
+(e.g. `@service` decorators, `publishes` and `clients` lists in plugins).
+Publishing to a topic not owned by the definition, or calling a service not declared, is an error.
 
 The built-in default behavior is as follows.
 
@@ -229,6 +230,7 @@ The built-in default behavior is as follows.
 | Diagnostics | Publish `OK` at the rate defined in the specification.        |
 | Publisher   | Do nothing.                                                   |
 | Subscriber  | Receive messages only.                                        |
+| Client      | Do nothing.                                                   |
 
 ### Declarative behavior definition (draft)
 
@@ -247,7 +249,34 @@ diagnostics:
   "operation_mode_transition_manager: example_status":
     level: ERROR
     message: injected error
+publishers:
+  /system/operation_mode/availability:
+    rate: 10.0 # [Hz], publish once at startup if omitted
+    message:
+      stop: true
+      autonomous: true
+calls:
+  - client: /control/control_command_gate/source/change
+    when: init # call at startup
+    request: { source: 11 }
+  - client: /control/control_command_gate/source/change
+    when: { service: /system/operation_mode/change_operation_mode, request: { mode: 2 } }
+    request: { source: 12 }
 ```
+
+| Section       | Behavior                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `services`    | Respond with the given fields after the delay.                                           |
+| `diagnostics` | Set the level and message of the diagnostic status.                                      |
+| `publishers`  | Publish the given message once at startup, and periodically if `rate` is given.          |
+| `calls`       | Call the service client at startup or after a service of the mock responds successfully. |
+
+- The `stamp` and `header.stamp` fields of published messages and requests are set to the current time.
+- A startup call (`when: init`) waits until the service is ready, and is retried until it succeeds,
+  because the server may start later or may not be able to accept the request yet.
+- A call triggered by a service (`when: {service: ...}`) is made once,
+  only when the service succeeds and all the given request fields match.
+  It observes the service without owning it, so it does not conflict with the definition that responds.
 
 ### Plugin (draft)
 
@@ -278,6 +307,7 @@ class FailModeChange(MockPlugin):
 The context `ctx` provides the following functions.
 
 - Publish messages (`ctx.publish`).
+- Call services asynchronously (`ctx.call`, returns a future).
 - Set the level of diagnostic statuses (`ctx.set_diag(name, level, message)`).
 - Create a default message of an interface (`ctx.default_message`).
 - Access the external specification (`ctx.spec`) and the ROS node (`ctx.node`, e.g. for timers and clock).

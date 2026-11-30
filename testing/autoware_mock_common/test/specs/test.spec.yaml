@@ -15,6 +15,10 @@ interfaces:
     kind: service
     role: server
     type: std_srvs/srv/Trigger
+  - name: /test/target
+    kind: service
+    role: client
+    type: std_srvs/srv/Trigger
   - name: /diagnostics
     kind: topic
     role: publisher

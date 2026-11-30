@@ -79,6 +79,10 @@ class MockContext:
     def client(self, name: str):
         return self._mock._mock_clients[name]
 
+    def call(self, name: str, req):
+        """Send a request asynchronously and return the future. The request and response are recorded."""
+        return self._mock._call(self._plugin, name, req)
+
 
 class MockNode(Node):
     """
@@ -180,6 +184,10 @@ class MockNode(Node):
                 self.spec.get(name, "service", "server")
             for name in plugin.get_publishes():
                 self.spec.get(name, "topic", "publisher")
+            for name in plugin.get_service_observers():
+                self.spec.get(name, "service", "server")
+            for name in plugin.get_clients():
+                self.spec.get(name, "service", "client")
             for name in plugin.get_subscriptions():
                 self.spec.get(name, "topic", "subscriber")
             for name in plugin.get_diagnostics():
@@ -255,6 +263,10 @@ class MockNode(Node):
         owner = self._service_owners.get(name)
         handler = owner.get_services()[name] if owner else None
         context = self._contexts[id(owner)] if owner else None
+        observers = []
+        for _, plugin in self._plugins():
+            for observer in plugin.get_service_observers().get(name, []):
+                observers.append((observer, self._contexts[id(plugin)]))
 
         async def callback(req, res):
             self._record(name, "request", req)
@@ -267,6 +279,10 @@ class MockNode(Node):
                 if result is None:
                     result = res
             self._record(name, "response", result)
+            for observer, observer_context in observers:
+                observed = observer(observer_context, req, result)
+                if inspect.isawaitable(observed):
+                    await observed
             return result
 
         return callback
@@ -308,6 +324,20 @@ class MockNode(Node):
             return  # Overridden by the upper layer.
         self._mock_publishers[name].publish(msg)
         self._record(name, "published", msg)
+
+    def _call(self, plugin: MockPlugin, name: str, req):
+        if name not in plugin.get_clients():
+            raise MockError(f"{plugin.plugin_name} calls '{name}' without declaring it")
+        self._record(name, "request", req)
+        self.get_logger().info(f"call {name}: {req}")
+        future = self._mock_clients[name].call_async(req)
+        future.add_done_callback(lambda f: self._on_response(name, f))
+        return future
+
+    def _on_response(self, name: str, future) -> None:
+        res = future.result()
+        self._record(name, "response", res)
+        self.get_logger().info(f"response {name}: {res}")
 
     def _set_diag(self, plugin: MockPlugin, name: str, level, message: str) -> None:
         if name not in plugin.get_diagnostics():

@@ -4,6 +4,7 @@ import time
 from autoware_mock_common import MockError
 from autoware_mock_common import MockNode
 from autoware_mock_common import MockPlugin
+from autoware_mock_common import SpecError
 from autoware_mock_common import service
 from autoware_mock_common import subscription
 from diagnostic_msgs.msg import DiagnosticArray
@@ -143,3 +144,88 @@ def test_diagnostics(ros):
     status = received[-1].status[0]
     assert status.name == "test_node: status"
     assert status.level == DiagnosticStatus.ERROR
+
+
+def test_declaration_publisher(ros):
+    client, executor, create = ros
+    declaration = {"publishers": {"/test/state": {"rate": 10.0, "message": {"data": "decl"}}}}
+    create(declarations=[declaration])
+    received = []
+    client.create_subscription(String, "/test/state", lambda m: received.append(m.data), 10)
+    assert spin_until(executor, lambda: len(received) >= 3)
+    assert set(received) == {"decl"}
+
+
+def serve_target(client):
+    requests = []
+
+    def callback(req, res):
+        requests.append(req)
+        res.success = True
+        return res
+
+    client.create_service(Trigger, "/test/target", callback)
+    return requests
+
+
+def test_declaration_init_call(ros):
+    client, executor, create = ros
+    requests = serve_target(client)
+    declaration = {"calls": [{"client": "/test/target", "when": "init"}]}
+    mock = create(declarations=[declaration])
+    assert spin_until(executor, lambda: len(requests) == 1)
+    assert spin_until(executor, lambda: len(mock.records("/test/target")) == 2)
+    assert [r.kind for r in mock.records("/test/target")] == ["request", "response"]
+
+
+def test_declaration_triggered_call(ros):
+    client, executor, create = ros
+    requests = serve_target(client)
+    trigger = {"client": "/test/target", "when": {"service": "/test/trigger"}}
+    create(declarations=[{"calls": [trigger]}])
+    assert call(client, executor).success
+    assert spin_until(executor, lambda: len(requests) == 1)
+
+
+def test_declaration_triggered_call_after_failure(ros):
+    client, executor, create = ros
+    requests = serve_target(client)
+    trigger = {"client": "/test/target", "when": {"service": "/test/trigger"}}
+    create(plugins=[FailPlugin()], declarations=[{"calls": [trigger]}])
+    assert not call(client, executor).success
+    assert not spin_until(executor, lambda: len(requests) > 0, timeout=1.0)
+
+
+def test_undefined_client(ros):
+    _, _, create = ros
+    with pytest.raises(SpecError):
+        create(declarations=[{"calls": [{"client": "/test/unknown"}]}])
+
+
+def test_declaration_publisher_nested(ros):
+    client, executor, create = ros
+    status = {"name": "nested", "message": "decl"}
+    declaration = {"publishers": {"/diagnostics": {"rate": 10.0, "message": {"status": [status]}}}}
+    create(declarations=[declaration])
+    received = []
+
+    def callback(msg):
+        received.extend(s for s in msg.status if s.name == "nested")
+
+    client.create_subscription(DiagnosticArray, "/diagnostics", callback, 10)
+    assert spin_until(executor, lambda: len(received) >= 3)
+
+
+def test_declaration_init_call_retry(ros):
+    client, executor, create = ros
+    requests = []
+
+    def callback(req, res):
+        requests.append(req)
+        res.success = len(requests) >= 2  # Fail the first request.
+        return res
+
+    client.create_service(Trigger, "/test/target", callback)
+    create(declarations=[{"calls": [{"client": "/test/target", "when": "init"}]}])
+    assert spin_until(executor, lambda: len(requests) == 2, timeout=10.0)
+    assert not spin_until(executor, lambda: len(requests) > 2, timeout=4.0)
