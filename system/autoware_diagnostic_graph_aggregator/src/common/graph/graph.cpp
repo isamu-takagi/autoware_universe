@@ -42,10 +42,17 @@ Graph::Graph(const std::string & path, const std::string & id, std::shared_ptr<L
 Graph::Graph(
   const std::string & path, const std::string & id, std::shared_ptr<Logger> logger,
   std::shared_ptr<VariablesMap> variables)
+: Graph(path, id, logger, variables, ConfigTexts{})
+{
+}
+
+Graph::Graph(
+  const std::string & path, const std::string & id, std::shared_ptr<Logger> logger,
+  std::shared_ptr<VariablesMap> variables, const ConfigTexts & texts)
 {
   id_ = id;
 
-  auto graph = ConfigLoader::Load(path, logger, variables);
+  auto graph = ConfigLoader::Load(path, logger, variables, texts);
   alloc_nodes_ = std::move(graph.nodes);
   alloc_diags_ = std::move(graph.diags);
   alloc_ports_ = std::move(graph.ports);

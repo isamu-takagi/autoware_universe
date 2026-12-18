@@ -21,6 +21,7 @@
 #include <autoware/agnocast_wrapper/node.hpp>
 #include <rclcpp/rclcpp.hpp>
 
+#include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/set_bool.hpp>
 #include <tier4_system_msgs/srv/reset_diag_graph.hpp>
 #include <tier4_system_msgs/srv/set_diag_graph_override.hpp>
@@ -28,6 +29,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace autoware::diagnostic_graph_aggregator
 {
@@ -42,10 +44,19 @@ private:
   std::unique_ptr<Graph> graph_;
   std::unique_ptr<DrivingModeMapping> driving_modes_;
   bool allow_override_;
+  bool use_driving_mode_mappings_;
+  bool initializing_;
+
+  // The graph is created after all configs are received.
+  std::string graph_file_;
+  std::shared_ptr<VariablesMap> graph_vars_;
+  std::vector<std::string> config_topics_;
+  ConfigTexts config_texts_;
 
   using ResetDiagGraph = tier4_system_msgs::srv::ResetDiagGraph;
   using SetInitializing = std_srvs::srv::SetBool;
   using SetOverride = tier4_system_msgs::srv::SetDiagGraphOverride;
+  using ConfigText = std_msgs::msg::String;
   AUTOWARE_TIMER_PTR timer_;
   AUTOWARE_SUBSCRIPTION_PTR(DiagnosticArray) sub_input_;
   AUTOWARE_PUBLISHER_PTR(DiagGraphStruct) pub_struct_;
@@ -54,7 +65,10 @@ private:
   AUTOWARE_SERVICE_PTR(ResetDiagGraph) srv_reset_;
   AUTOWARE_SERVICE_PTR(SetInitializing) srv_set_initializing_;
   AUTOWARE_SERVICE_PTR(SetOverride) srv_set_override_;
+  std::vector<AUTOWARE_SUBSCRIPTION_PTR(ConfigText)> sub_configs_;
 
+  void create_graph();
+  void on_config(const std::string & topic, const ConfigText & msg);
   void on_timer();
   void on_diag(const DiagnosticArray & msg);
   void on_reset(

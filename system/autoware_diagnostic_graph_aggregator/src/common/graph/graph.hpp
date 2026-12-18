@@ -21,6 +21,7 @@
 
 #include <rclcpp/time.hpp>
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,6 +31,7 @@
 namespace autoware::diagnostic_graph_aggregator
 {
 using VariablesMap = std::unordered_map<std::string, std::string>;
+using ConfigTexts = std::map<std::string, std::string>;  // Name to YAML text.
 
 class Graph
 {
@@ -39,6 +41,9 @@ public:
   Graph(
     const std::string & path, const std::string & id, std::shared_ptr<Logger> logger,
     std::shared_ptr<VariablesMap> variables);
+  Graph(
+    const std::string & path, const std::string & id, std::shared_ptr<Logger> logger,
+    std::shared_ptr<VariablesMap> variables, const ConfigTexts & texts);
   ~Graph();
   void update(const rclcpp::Time & stamp);
   bool update(const rclcpp::Time & stamp, const DiagnosticArray & array);

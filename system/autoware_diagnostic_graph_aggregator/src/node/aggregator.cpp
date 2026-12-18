@@ -28,32 +28,34 @@ namespace autoware::diagnostic_graph_aggregator
 AggregatorNode::AggregatorNode(const rclcpp::NodeOptions & options) : Node("aggregator", options)
 {
   allow_override_ = declare_parameter<bool>("allow_override_for_debugging");
+  use_driving_mode_mappings_ = declare_parameter<bool>("use_driving_mode_mappings");
+  initializing_ = declare_parameter<bool>("initial_latch_suppression");
 
-  const auto stamp = now();
-
-  // Init diagnostics graph.
+  // Load graph settings.
   {
-    const auto graph_file = declare_parameter<std::string>("graph_file");
+    graph_file_ = declare_parameter<std::string>("graph_file");
 
     // Parse graph variables from YAML map format (e.g., "{key1: value1, key2: value2}").
-    auto variables = std::make_shared<std::unordered_map<std::string, std::string>>();
+    graph_vars_ = std::make_shared<VariablesMap>();
     const auto vars_text = declare_parameter<std::string>("graph_vars", "");
     if (!vars_text.empty()) {
       const auto vars_yaml = YAML::Load(vars_text);
       for (const auto & var : vars_yaml) {
-        variables->emplace(var.first.as<std::string>(), var.second.as<std::string>());
+        graph_vars_->emplace(var.first.as<std::string>(), var.second.as<std::string>());
       }
     }
 
-    std::ostringstream id;
-    id << std::hex << stamp.nanoseconds();
-    graph_ = std::make_unique<Graph>(graph_file, id.str(), nullptr, variables);
-    graph_->set_initializing(declare_parameter<bool>("initial_latch_suppression"));
-  }
-
-  // Init plugins.
-  if (declare_parameter<bool>("use_driving_mode_mappings")) {
-    driving_modes_ = std::make_unique<DrivingModeMapping>(*this, *graph_);
+    // Config topics to wait for. Launch XML passes "[/topic1, /topic2]" as a string array,
+    // and the empty string as a string, so accept both types.
+    rcl_interfaces::msg::ParameterDescriptor descriptor;
+    descriptor.dynamic_typing = true;
+    const auto configs =
+      declare_parameter("graph_configs", rclcpp::ParameterValue(std::string()), descriptor);
+    if (configs.get_type() == rclcpp::ParameterType::PARAMETER_STRING_ARRAY) {
+      config_topics_ = configs.get<std::vector<std::string>>();
+    } else if (!configs.get<std::string>().empty()) {
+      config_topics_.push_back(configs.get<std::string>());
+    }
   }
 
   // Init ros interface.
@@ -62,6 +64,7 @@ AggregatorNode::AggregatorNode(const rclcpp::NodeOptions & options) : Node("aggr
     const auto qos_unknown = rclcpp::QoS(1);
     const auto qos_struct = rclcpp::QoS(1).transient_local();
     const auto qos_status = rclcpp::QoS(declare_parameter<int64_t>("graph_qos_depth"));
+    const auto qos_config = rclcpp::QoS(1).transient_local();
     const auto callback = std::bind(&AggregatorNode::on_diag, this, std::placeholders::_1);
     sub_input_ = create_subscription<DiagnosticArray>("~/diagnostics", qos_input, callback);
     pub_struct_ = create_publisher<DiagGraphStruct>("~/struct", qos_struct);
@@ -79,16 +82,19 @@ AggregatorNode::AggregatorNode(const rclcpp::NodeOptions & options) : Node("aggr
       std::bind(
         &AggregatorNode::on_set_override, this, std::placeholders::_1, std::placeholders::_2));
 
+    for (const auto & topic : config_topics_) {
+      const auto on_config = [this, topic](const ConfigText & msg) { this->on_config(topic, msg); };
+      sub_configs_.push_back(create_subscription<ConfigText>(topic, qos_config, on_config));
+    }
+
     const auto rate = rclcpp::Rate(declare_parameter<double>("rate"));
     timer_ = autoware::agnocast_wrapper::create_timer(
       this, get_clock(), rate.period(), [this]() { on_timer(); });
   }
 
-  // Send structure topic once.
-  {
-    auto struct_msg = ALLOCATE_OUTPUT_MESSAGE_UNIQUE(pub_struct_);
-    *struct_msg = graph_->create_struct_msg(stamp);
-    pub_struct_->publish(std::move(struct_msg));
+  // Create the graph immediately if there are no configs to wait for.
+  if (config_topics_.empty()) {
+    create_graph();
   }
 }
 
@@ -97,8 +103,64 @@ AggregatorNode::~AggregatorNode()
   // For unique_ptr members.
 }
 
+void AggregatorNode::create_graph()
+{
+  const auto stamp = now();
+
+  // Init diagnostics graph.
+  {
+    std::ostringstream id;
+    id << std::hex << stamp.nanoseconds();
+    graph_ = std::make_unique<Graph>(graph_file_, id.str(), nullptr, graph_vars_, config_texts_);
+    graph_->set_initializing(initializing_);
+  }
+
+  // Init plugins.
+  if (use_driving_mode_mappings_) {
+    driving_modes_ = std::make_unique<DrivingModeMapping>(*this, *graph_);
+  }
+
+  // Send structure topic once.
+  {
+    auto struct_msg = ALLOCATE_OUTPUT_MESSAGE_UNIQUE(pub_struct_);
+    *struct_msg = graph_->create_struct_msg(stamp);
+    pub_struct_->publish(std::move(struct_msg));
+  }
+  RCLCPP_INFO_STREAM(get_logger(), "Graph created with " << config_texts_.size() << " configs.");
+}
+
+void AggregatorNode::on_config(const std::string & topic, const ConfigText & msg)
+{
+  // The graph structure is fixed once created.
+  if (graph_) {
+    if (config_texts_.at(topic) != msg.data) {
+      RCLCPP_WARN_STREAM(get_logger(), "Ignored config update after graph creation: " << topic);
+    }
+    return;
+  }
+
+  config_texts_[topic] = msg.data;
+  RCLCPP_INFO_STREAM(get_logger(), "Config received: " << topic);
+
+  for (const auto & name : config_topics_) {
+    if (!config_texts_.count(name)) return;
+  }
+  create_graph();
+}
+
 void AggregatorNode::on_timer()
 {
+  // Wait for all configs.
+  if (!graph_) {
+    std::ostringstream ss;
+    for (const auto & topic : config_topics_) {
+      if (!config_texts_.count(topic)) ss << " " << topic;
+    }
+    RCLCPP_WARN_STREAM_THROTTLE(
+      get_logger(), *get_clock(), 5000, "Waiting for configs:" << ss.str());
+    return;
+  }
+
   // Check timeout of diag units.
   const auto stamp = now();
   graph_->update(stamp);
@@ -121,6 +183,7 @@ void AggregatorNode::on_timer()
 
 void AggregatorNode::on_diag(const DiagnosticArray & msg)
 {
+  if (!graph_) return;
   graph_->update(now(), msg);
 }
 
@@ -128,7 +191,7 @@ void AggregatorNode::on_reset(
   AUTOWARE_SERVER_REQUEST_PTR(ResetDiagGraph),
   AUTOWARE_SERVER_RESPONSE_PTR(ResetDiagGraph) response)
 {
-  graph_->reset();
+  if (graph_) graph_->reset();
   response->status.success = true;
 }
 
@@ -136,7 +199,9 @@ void AggregatorNode::on_set_initializing(
   AUTOWARE_SERVER_REQUEST_PTR(SetInitializing) request,
   AUTOWARE_SERVER_RESPONSE_PTR(SetInitializing) response)
 {
-  graph_->set_initializing(request->data);
+  // Keep the flag to apply it when the graph is created.
+  initializing_ = request->data;
+  if (graph_) graph_->set_initializing(initializing_);
   response->success = true;
 }
 
@@ -147,6 +212,11 @@ void AggregatorNode::on_set_override(
   if (!allow_override_) {
     response->status.success = false;
     response->status.message = "override not allowed";
+    return;
+  }
+  if (!graph_) {
+    response->status.success = false;
+    response->status.message = "graph not created";
     return;
   }
   if (request->level == SetOverride::Request::CLEAR) {

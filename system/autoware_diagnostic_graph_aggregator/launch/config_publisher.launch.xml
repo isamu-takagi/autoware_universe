@@ -1,0 +1,9 @@
+<launch>
+  <arg name="graph_file"/>
+  <arg name="~/config"/>
+
+  <node pkg="autoware_diagnostic_graph_aggregator" exec="config_publisher_node">
+    <param name="graph_file" value="$(var graph_file)"/>
+    <remap from="~/config" to="$(var ~/config)"/>
+  </node>
+</launch>

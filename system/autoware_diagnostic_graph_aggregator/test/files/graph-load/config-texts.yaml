@@ -1,0 +1,8 @@
+units:
+  - path: /root
+    type: and
+    list:
+      - { type: link, link: /component }
+
+edits:
+  - { type: remove, path: /component/removed }

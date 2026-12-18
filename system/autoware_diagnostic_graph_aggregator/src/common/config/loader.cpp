@@ -61,8 +61,15 @@ GraphData ConfigLoader::Load(const std::string & path, std::shared_ptr<Logger> l
 GraphData ConfigLoader::Load(
   const std::string & path, std::shared_ptr<Logger> logger, std::shared_ptr<VariablesMap> variables)
 {
+  return Load(path, logger, variables, ConfigTexts{});
+}
+
+GraphData ConfigLoader::Load(
+  const std::string & path, std::shared_ptr<Logger> logger, std::shared_ptr<VariablesMap> variables,
+  const ConfigTexts & texts)
+{
   ConfigLoader loader(logger, variables);
-  loader.load(path);
+  loader.load(path, texts);
   return loader.take();
 }
 
@@ -73,9 +80,14 @@ GraphData ConfigLoader::take()
 
 void ConfigLoader::load(const std::string & path)
 {
+  load(path, ConfigTexts{});
+}
+
+void ConfigLoader::load(const std::string & path, const ConfigTexts & texts)
+{
   // Load functions.
   logger_->info("Load step: load_file_tree");
-  load_file_tree(path);
+  load_file_tree(path, texts);
   logger_->info("Load step: make_node_units");
   make_node_units();
   logger_->info("Load step: make_diag_units");
@@ -125,6 +137,21 @@ FileData * ConfigLoader::load_file(const FileContext & context, const std::strin
   return result;
 }
 
+FileData * ConfigLoader::load_text(const std::string & name, const std::string & text)
+{
+  // The text is received from other components, so the file paths in it cannot be resolved.
+  auto yaml = ConfigYaml(YAML::Load(text));
+  if (yaml.optional("files").exists()) {
+    throw IncludeNotAllowed(name);
+  }
+
+  const auto result = files_.emplace_back(std::make_unique<FileData>()).get();
+  result->original_path = name;
+  result->resolved_path = name;
+  result->yaml = yaml;
+  return result;
+}
+
 BaseUnit * ConfigLoader::load_unit(ConfigYaml yaml)
 {
   const auto type = yaml.required("type").text();
@@ -147,6 +174,14 @@ void ConfigLoader::load_file_tree(const std::string & path)
 {
   const auto visited = std::make_shared<std::unordered_set<std::string>>();
   root_file_ = load_file(FileContext{"ROOT_FILE", visited, variables_}, path);
+}
+
+void ConfigLoader::load_file_tree(const std::string & path, const ConfigTexts & texts)
+{
+  load_file_tree(path);
+  for (const auto & [name, text] : texts) {
+    load_text(name, text);
+  }
 }
 
 void ConfigLoader::make_node_units()

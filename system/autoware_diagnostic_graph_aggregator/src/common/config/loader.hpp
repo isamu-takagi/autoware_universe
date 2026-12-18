@@ -19,6 +19,7 @@
 #include "utils/logger.hpp"
 #include "utils/memory.hpp"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -28,6 +29,7 @@ namespace autoware::diagnostic_graph_aggregator
 {
 
 using VariablesMap = std::unordered_map<std::string, std::string>;
+using ConfigTexts = std::map<std::string, std::string>;  // Name to YAML text.
 
 class ConfigLoader
 {
@@ -38,14 +40,19 @@ public:
 
   // Overall execution for normal use
   void load(const std::string & path);
+  void load(const std::string & path, const ConfigTexts & texts);
   GraphData take();
   static GraphData Load(const std::string & path, std::shared_ptr<Logger> logger);
   static GraphData Load(
     const std::string & path, std::shared_ptr<Logger> logger,
     std::shared_ptr<VariablesMap> variables);
+  static GraphData Load(
+    const std::string & path, std::shared_ptr<Logger> logger,
+    std::shared_ptr<VariablesMap> variables, const ConfigTexts & texts);
 
   // Step execution for debug tools.
   void load_file_tree(const std::string & path);
+  void load_file_tree(const std::string & path, const ConfigTexts & texts);
   void make_node_units();
   void make_diag_units();
   void resolve_links();
@@ -64,6 +71,7 @@ public:
 
 private:
   FileData * load_file(const FileContext & context, const std::string & path);
+  FileData * load_text(const std::string & name, const std::string & text);
   BaseUnit * load_unit(ConfigYaml yaml);
   BaseUnit * load_diag(ConfigYaml yaml, const std::string & name);
 

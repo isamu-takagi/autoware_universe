@@ -14,13 +14,16 @@
 
 #include "config/errors.hpp"
 #include "graph/graph.hpp"
+#include "graph/nodes.hpp"
 #include "tests/utils.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 using namespace autoware::diagnostic_graph_aggregator;  // NOLINT(build/namespaces)
 
@@ -99,4 +102,53 @@ TEST(GraphLoad, RemoveUnknownUnitByEdit)
 TEST(GraphLoad, RemoveUnknownUnitByRegexEdit)
 {
   EXPECT_THROW(Graph(resource("graph-load/remove-unknown-unit-by-regex-edit.yaml")), PathNotFound);
+}
+
+namespace
+{
+
+const char * component_text = R"(
+units:
+  - path: /component
+    type: and
+    list:
+      - { type: link, link: /component/kept }
+      - { type: link, link: /component/removed }
+  - { path: /component/kept, type: ok }
+  - { path: /component/removed, type: ok }
+)";
+
+Graph load_with_texts(const ConfigTexts & texts)
+{
+  return Graph(resource("graph-load/config-texts.yaml"), "", nullptr, nullptr, texts);
+}
+
+}  // namespace
+
+TEST(GraphLoad, ConfigTexts)
+{
+  const auto graph = load_with_texts({{"/component/config", component_text}});
+  std::vector<std::string> paths;
+  for (const auto & node : graph.nodes()) paths.push_back(node->path());
+  std::sort(paths.begin(), paths.end());
+  EXPECT_EQ(paths, (std::vector<std::string>{"/component", "/component/kept", "/root"}));
+}
+
+TEST(GraphLoad, ConfigTextsNotReceived)
+{
+  EXPECT_THROW(load_with_texts({}), PathNotFound);
+}
+
+TEST(GraphLoad, ConfigTextsPathConflict)
+{
+  const auto conflict = "units: [{ path: /component/kept, type: ok }]";
+  EXPECT_THROW(
+    load_with_texts({{"/component/config", component_text}, {"/conflict/config", conflict}}),
+    PathConflict);
+}
+
+TEST(GraphLoad, ConfigTextsIncludeNotAllowed)
+{
+  const auto include = std::string(component_text) + "files: [{ path: dummy.yaml }]\n";
+  EXPECT_THROW(load_with_texts({{"/component/config", include}}), IncludeNotAllowed);
 }

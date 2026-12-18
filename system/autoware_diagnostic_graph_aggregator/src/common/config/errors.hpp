@@ -76,6 +76,11 @@ struct PathNotFound : public Exception
   using Exception::Exception;
 };
 
+struct IncludeNotAllowed : public Exception
+{
+  using Exception::Exception;
+};
+
 struct LinkLoopFound : public Exception
 {
   using Exception::Exception;

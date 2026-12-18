@@ -29,10 +29,15 @@ ament_auto_add_library(aggregator SHARED
   "src/node/aggregator.cpp"
   "src/node/driving_mode_mapping.cpp"
 )
+ament_auto_add_library(config_publisher SHARED
+  "src/node/config_publisher.cpp"
+)
+
 target_include_directories(${PROJECT_NAME} PRIVATE "src/common")
 target_include_directories(aggregator PRIVATE "src/common")
 target_link_libraries(${PROJECT_NAME} yaml-cpp)
 target_link_libraries(aggregator yaml-cpp)
+target_link_libraries(config_publisher yaml-cpp)
 
 ament_auto_add_executable(tree "src/tool/tree.cpp")
 target_include_directories(tree PRIVATE "src/common")
@@ -48,6 +53,11 @@ autoware_agnocast_wrapper_register_node(aggregator
   EXECUTABLE "aggregator_node"
   AGNOCAST_EXECUTOR AgnocastOnlyCallbackIsolatedExecutor
   ROS2_EXECUTOR SingleThreadedExecutor
+)
+
+rclcpp_components_register_node(config_publisher
+  PLUGIN "autoware::diagnostic_graph_aggregator::ConfigPublisherNode"
+  EXECUTABLE "config_publisher_node"
 )
 
 if(BUILD_TESTING)
